@@ -56,7 +56,7 @@ def _parse_exif_datetime(raw) -> datetime | None:
 
 
 def read_taken_time(path: Path) -> tuple[datetime | None, str]:
-    """按优先级读取拍摄时间：EXIF → 文件名 → 修改时间。"""
+    """按优先级读取拍摄时间：EXIF → 文件名 → 日期目录 → 修改时间。"""
     # 1) EXIF
     try:
         from PIL import Image
@@ -77,19 +77,23 @@ def read_taken_time(path: Path) -> tuple[datetime | None, str]:
     except Exception:
         pass
 
-    # 2) 文件名里的日期，如 IMG_20230815_140322.jpg / 2023-08-15 照片.jpg
     import re
-    name = path.stem
-    m = re.search(r"(20\d{2})[-_:]?(\d{2})[-_:]?(\d{2})", name)
+
+    # 2) 文件名里的日期，如 IMG_20230815_140322.jpg / 2023-08-15 照片.jpg
+    #    只认看起来像日期的写法，且必须能通过日历校验（排除 20239999 这类误匹配）
+    m = re.search(r"(20\d{2})[-_:. ]?(\d{2})[-_:. ]?(\d{2})", path.stem)
     if m:
         try:
             y, mo, d = (int(x) for x in m.groups())
-            return datetime(y, mo, d), "filename"
+            if 1 <= mo <= 12 and 1 <= d <= 31:
+                return datetime(y, mo, d), "filename"
         except ValueError:
             pass
 
     # 3) 路径里的日期目录，如 .../2023/08/xxx.jpg
-    m = re.search(r"(20\d{2})[\\/](\d{1,2})", str(path.parent))
+    #    必须排在「文件修改时间」之前：照片从旧相册拷进来时 mtime 会变成拷贝当天，
+    #    而目录名往往是人当初按时间分的，更接近真实拍摄时间。
+    m = re.search(r"(20\d{2})[\\/](1[0-2]|0?[1-9])(?![\d])", str(path.parent))
     if m:
         try:
             return datetime(int(m.group(1)), int(m.group(2)), 1), "filepath"

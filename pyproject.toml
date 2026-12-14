@@ -11,7 +11,8 @@ dependencies = []
 
 [project.optional-dependencies]
 exif = ["Pillow>=9.0"]
-dev = ["pytest>=7.0"]
+test = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "build"]
 
 [project.scripts]
 phototidy = "phototidy.cli:main"
@@ -26,3 +27,6 @@ include = ["phototidy*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools]
+include-package-data = true

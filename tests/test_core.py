@@ -155,3 +155,22 @@ def test_ignore_dirs_are_skipped(tmp_path: Path):
     result = organize(tmp_path / "src", tmp_path / "out",
                       Config(ignore_dirs=[".phototidy"]))
     assert result.total == 1
+
+
+def test_日期目录优先于修改时间(tmp_path):
+    """照片拷进电脑后 mtime 会变成拷贝当天，此时应按目录名归类。"""
+    d = tmp_path / "2019" / "07"
+    d.mkdir(parents=True)
+    f = d / "IMG_1001.jpg"
+    f.write_bytes(b"\xff\xd8\xff\xe0fake")
+    when, reason = read_taken_time(f)
+    assert reason == "filepath"
+    assert (when.year, when.month) == (2019, 7)
+
+
+def test_非法日期不算文件名日期(tmp_path):
+    """20239999 这种不是日期，不能当成 2023-99-99。"""
+    f = tmp_path / "20239999.jpg"
+    f.write_bytes(b"x")
+    _, reason = read_taken_time(f)
+    assert reason != "filename"
