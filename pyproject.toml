@@ -1,6 +1,6 @@
 [project]
 name = "photo-tidy"
-version = "0.1.0"
+version = "0.2.0"
 description = "按拍摄时间把照片整理进 年/月 文件夹的中文命令行工具"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -10,8 +10,8 @@ keywords = ["照片", "整理", "EXIF", "相册", "命令行", "photo", "organiz
 dependencies = ["toml>=0.10; python_version < '3.11'"]
 
 [project.optional-dependencies]
-exif = ["Pillow>=9.0"]
-test = ["pytest>=7.0", "Pillow>=9.0", "toml>=0.10"]
+exif = ["Pillow>=9.0", "pillow-heif>=0.13"]
+test = ["pytest>=7.0", "Pillow>=9.0", "toml>=0.10", "pillow-heif>=0.13"]
 dev = ["pytest>=7.0", "build"]
 
 [project.scripts]

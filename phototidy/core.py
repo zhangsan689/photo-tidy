@@ -27,6 +27,23 @@ EXIF_TAGS = (
     "TrackCreateDate",
 )
 
+HEIF_EXTS = {".heic", ".heif"}
+_heif_opener_state: bool | None = None
+
+
+def _ensure_heif_opener() -> bool:
+    """HEIC 要插件才打得开，注册一次就够；没装插件返回 False 走兜底。"""
+    global _heif_opener_state
+    if _heif_opener_state is not None:
+        return _heif_opener_state
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        _heif_opener_state = True
+    except (ImportError, OSError):
+        _heif_opener_state = False
+    return _heif_opener_state
+
 
 @dataclass
 class Plan:
@@ -57,6 +74,9 @@ def _parse_exif_datetime(raw) -> datetime | None:
 
 def read_taken_time(path: Path) -> tuple[datetime | None, str]:
     """按 EXIF → 文件名 → 日期目录 → 修改时间 的顺序找拍摄时间。"""
+    if path.suffix.lower() in HEIF_EXTS:
+        _ensure_heif_opener()
+
     # 1) EXIF
     try:
         from PIL import Image

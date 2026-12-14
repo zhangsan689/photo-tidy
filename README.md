@@ -16,7 +16,7 @@
 pip install "photo-tidy[exif] @ git+https://github.com/zhangsan689/photo-tidy.git"
 ```
 
-`[exif]` 是 Pillow，读 EXIF 要用。不装也能跑，只是判断日期时只能靠文件名和修改时间。
+`[exif]` 带 Pillow 和 pillow-heif，读 JPEG 和 HEIC 的 EXIF 要用。不装也能跑，只是判断日期时只能靠文件名和修改时间。
 
 也可以从 [Releases](https://github.com/zhangsan689/photo-tidy/releases) 下载 wheel 直接装，或者从源码跑：
 
@@ -119,7 +119,7 @@ ignore_dirs = [".git", "__pycache__", ".phototidy"]
 先跑 `phototidy --info 你的图.jpg`。显示来源是 `mtime`，说明 EXIF 被抹掉了，微信、QQ、部分社交平台压缩过的图都会这样，只能靠文件名或修改时间。
 
 **Q：HEIC（iPhone 原图）支持吗？**
-扩展名认，能否读出 EXIF 取决于 Pillow 有没有 HEIF 插件，`pip install pillow-heif` 即可。
+装了 `[exif]` 就能读 HEIC 的 EXIF。没装插件时 HEIC 只能靠文件名或修改时间归类，不会报错中断。
 
 **Q：中途出错会丢文件吗？**
 已完成的部分到位，未完成的部分还在原地。第一次用建议加 `--copy`。

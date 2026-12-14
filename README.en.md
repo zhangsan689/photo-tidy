@@ -16,7 +16,7 @@ Not on PyPI yet, install from the repo:
 pip install "photo-tidy[exif] @ git+https://github.com/zhangsan689/photo-tidy.git"
 ```
 
-`[exif]` pulls in Pillow for reading EXIF. It runs without Pillow too, but then only filenames and modification times are available for dating files.
+`[exif]` pulls in Pillow and pillow-heif, for reading EXIF in JPEG and HEIC files. It runs without them too, but then only filenames and modification times are available for dating files.
 
 Or grab the wheel from [Releases](https://github.com/zhangsan689/photo-tidy/releases), or install from source:
 
@@ -121,7 +121,7 @@ With `--strict-date`, modification time isn't used for guessing.
 Run `phototidy --info your.jpg`. If `来源` says `mtime`, the EXIF was stripped. WeChat, QQ and similar apps compress images that way, leaving only the filename or modification time.
 
 **Q: Does HEIC (iPhone originals) work?**
-The extension is recognized. Reading EXIF depends on Pillow's HEIF plugin: `pip install pillow-heif`.
+With `[exif]` installed, yes, EXIF is read normally. Without the plugin, HEIC falls back to the filename or modification time instead of failing the batch.
 
 **Q: What happens if it fails halfway?**
 Files already processed are in place, the rest are untouched. Use `--copy` the first time.

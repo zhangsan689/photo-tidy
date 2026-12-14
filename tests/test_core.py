@@ -256,3 +256,67 @@ def test_config_loads_fallback(monkeypatch, tmp_path):
         '[phototidy]\ndate_fmt = "%Y-%m"\n', encoding="utf-8")
     c = cfg.Config.load()
     assert c.date_fmt == "%Y-%m"
+
+
+def make_heic(path: Path, date: datetime | None = None) -> Path:
+    """造一张真 HEIC，带 EXIF DateTimeOriginal。"""
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.new("RGB", (16, 16), "orange")
+    ex = im.getexif()
+    if date:
+        ex[36867] = date.strftime("%Y:%m:%d %H:%M:%S")
+    im.save(path, "HEIF", exif=ex)
+    return path
+
+
+def test_heic_exif(tmp_path: Path):
+    """装了插件后 HEIC 能读出拍摄时间，不再掉到 mtime。"""
+    p = make_heic(tmp_path / "iPhone.heic", datetime(2022, 5, 6, 7, 8, 9))
+    assert read_taken_time(p) == (datetime(2022, 5, 6, 7, 8, 9), "exif")
+
+
+def test_heic_without_exif(tmp_path: Path):
+    """HEIC 没 EXIF 时按原有兜底顺序走，不能被 opener 注册带偏。"""
+    p = make_heic(tmp_path / "IMG_20200102.heic")
+    when, reason = read_taken_time(p)
+    assert reason == "filename" and when.date().isoformat() == "2020-01-02"
+
+
+def test_heic_opener_state_is_cached(monkeypatch):
+    """注册只做一次，重复调用不再 import。"""
+    import phototidy.core as core
+    monkeypatch.setattr(core, "_heif_opener_state", None)
+    assert core._ensure_heif_opener() is True
+    monkeypatch.setattr(core, "pillow_heif", None) if hasattr(core, "pillow_heif") else None
+    assert core._ensure_heif_opener() is True
+    monkeypatch.setattr(core, "_heif_opener_state", None)
+
+
+def test_heic_opener_missing_plugin(monkeypatch, tmp_path: Path):
+    """没装插件时不能崩，退回文件名/修改时间判断。"""
+    import phototidy.core as core
+    import builtins
+    real_import = builtins.__import__
+    def fake(name, *a, **kw):
+        if name == "pillow_heif":
+            raise ImportError("no plugin")
+        return real_import(name, *a, **kw)
+    monkeypatch.setattr(core, "_heif_opener_state", None)
+    monkeypatch.setattr(builtins, "__import__", fake)
+    try:
+        p = tmp_path / "IMG_20200102.heic"
+        p.write_bytes(b"not a real heic")
+        when, reason = read_taken_time(p)
+        assert reason == "filename" and when.date().isoformat() == "2020-01-02"
+    finally:
+        monkeypatch.setattr(builtins, "__import__", real_import)
+        monkeypatch.setattr(core, "_heif_opener_state", None)
+
+
+def test_heic_exif_beats_filename(tmp_path: Path):
+    """HEIC 自己有 EXIF 时，不该被文件名里的日期抢走优先级。"""
+    p = make_heic(tmp_path / "IMG_20200102.heic", datetime(2022, 5, 6, 7, 8, 9))
+    when, reason = read_taken_time(p)
+    assert reason == "exif" and when.year == 2022
