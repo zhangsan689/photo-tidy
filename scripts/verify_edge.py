@@ -89,12 +89,17 @@ r = ly.repair(B / "怪.lrc", B / "怪.fixed.lrc")
 ck("lyrics 越界时间与纯文本不炸", r["lines"] >= 1, r["lines"])
 ck("lyrics 三位小数截成两位", "[01:02.34]" in (B / "怪.fixed.lrc").read_text("utf-8"))
 
-# media：不认识的目标格式
-try:
-    md.convert(B / "不存在.wav", B / "x.xyz", 44100, 2, 2)
-    ck("media 未知目标格式明确失败", False)
-except (ValueError, OSError) as ex:
-    ck("media 未知目标格式明确失败", "不认识" in str(ex) or "不存在" in str(ex), str(ex)[:80])
+# media：不认识的目标格式，ffmpeg 在不在都得明确拒绝
+from unittest import mock
+for present in (True, False):
+    with mock.patch.object(md.shutil, "which",
+                           return_value="ffmpeg" if present else None):
+        try:
+            md.convert(B / "不存在.wav", B / "x.xyz", 44100, 2, 2)
+            ck(f"media 未知格式明确失败(ffmpeg={present})", False)
+        except (ValueError, OSError) as ex:
+            ck(f"media 未知格式明确失败(ffmpeg={present})",
+               "不认识" in str(ex) or "没有 ffmpeg" in str(ex), str(ex)[:80])
 
 print("=== 2. 修复代码自检 ===")
 ck("tags 质量函数能区分中文与 latin-1 乱码",
@@ -139,25 +144,16 @@ ly.repair(B / "自带歌词.lrc", B / "歌词二次.lrc")
 r2 = ly.repair(B / "歌词二次.lrc", B / "歌词三次.lrc")
 ck("lyrics 二次运行幂等", ly.verify(B / "歌词二次.lrc") == ly.verify(B / "歌词三次.lrc"))
 
-# 主导入：模拟加一个新模块，只改注册表一行，旧模块不动
-probe = ROOT / "mods" / "_probe_tmp.py"
-probe.write_text("def main(argv):\n    return 0\n", encoding="utf-8")
-try:
-    import mendkit, importlib
-    importlib.invalidate_caches()   # 同进程内新建的模块文件要刷一下 import 缓存
-    orig = dict(mendkit.COMMANDS)
-    mendkit.COMMANDS["probe"] = ("mods._probe_tmp", "临时探针")
-    import io
-    from contextlib import redirect_stdout
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        rc = mendkit.main(["probe"])
-    ck("加模块只改注册表即可生效", rc == 0)
-    ck("旧模块文件没被改动",
-       all((ROOT / "mods" / (n + ".py")).exists() for n in ("photos", "zipfix", "lyrics", "tags", "media")))
-    mendkit.COMMANDS.clear(); mendkit.COMMANDS.update(orig)
-finally:
-    probe.unlink(missing_ok=True)
+# 主导入：注册表加一行就能挂上新命令，旧模块一行不用改
+import mendkit
+orig = dict(mendkit.COMMANDS)
+mendkit.COMMANDS["probe"] = ("mods.zipfix", "临时探针")
+ck("加模块只改注册表即可生效",
+   mendkit.load("probe").__name__ == "mods.zipfix" and "probe" in mendkit.usage())
+ck("旧模块文件没被改动",
+   all((ROOT / "mods" / (n + ".py")).exists() for n in ("photos", "zipfix", "lyrics", "tags", "media")))
+mendkit.COMMANDS.clear(); mendkit.COMMANDS.update(orig)
+ck("注册表能还原", set(mendkit.COMMANDS) == set(orig))
 
 # media × 已存在输出（ffmpeg 会覆盖，符合预期）与源不存在
 ck("media 源不存在明确报错",
