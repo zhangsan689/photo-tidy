@@ -12,7 +12,7 @@ from PIL import Image
 
 from phototidy.config import Config
 from phototidy.core import (
-    build_plan, read_taken_time, scan_files, unique_path,
+    build_plan, ensure_unique_within_batch, read_taken_time, scan_files, unique_path,
 )
 from phototidy.organizer import organize
 
@@ -81,14 +81,50 @@ def test_build_plan_groups_by_month(tmp_path: Path):
 
 
 def test_batch_duplicates_are_separated(tmp_path: Path):
-    """两个同名文件在同一批次里不能撞车。"""
+    """两个同名文件在同一批次里不能撞车（组织器统一去重）。"""
     sub1 = tmp_path / "a"
     sub2 = tmp_path / "b"
     f1 = make_photo(sub1 / "same.jpg", datetime(2023, 5, 1))
     f2 = make_photo(sub2 / "same.jpg", datetime(2023, 5, 1))
-    plans = build_plan([f1, f2], tmp_path / "out", "%Y/%m")
-    targets = [p.dst for p in plans]
-    assert len(set(targets)) == 2
+    plans = ensure_unique_within_batch(
+        build_plan([f1, f2], tmp_path / "out", "%Y/%m"))
+    assert len({p.dst for p in plans}) == 2
+
+
+def test_no_rolling_suffix_with_existing_file(tmp_path: Path):
+    """磁盘已有 _1、批次内又有两个同名，不能滚出 name_1_1。"""
+    out = tmp_path / "out" / "2023" / "08"
+    out.mkdir(parents=True)
+    make_photo(out / "same.jpg")
+    (out / "same_1.jpg").write_bytes(b"taken")
+    a = make_photo(tmp_path / "a" / "same.jpg", datetime(2023, 8, 1))
+    b = make_photo(tmp_path / "b" / "same.jpg", datetime(2023, 8, 1))
+    plans = ensure_unique_within_batch(build_plan([a, b], tmp_path / "out", "%Y/%m"))
+    names = [p.dst.name for p in plans]
+    assert len(set(names)) == 2
+    assert all("_1_1" not in n and "_2_1" not in n for n in names), names
+
+
+def test_date_like_dir_boundary(tmp_path: Path):
+    """08备份 不是月份目录，不能当成 08 月。"""
+    p = tmp_path / "2023" / "08备份" / "x.jpg"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"x")
+    _, reason = read_taken_time(p)
+    assert reason != "filepath"
+
+
+def test_dest_inside_source_is_not_rescanned(tmp_path: Path):
+    """默认 dest=源/整理后，重复跑三次不能增殖出 _1 文件。"""
+    from phototidy.config import Config
+    from phototidy.organizer import organize
+    src = tmp_path / "src"
+    make_photo(src / "a.jpg", datetime(2023, 8, 1))
+    make_photo(src / "b.jpg", datetime(2023, 8, 2))
+    for _ in range(3):
+        organize(src, src / "整理后", Config())
+    all_files = sorted(p.name for p in src.rglob("*.jpg"))
+    assert all_files == ["a.jpg", "b.jpg"], all_files
 
 
 def test_unknown_date_goes_to_special_folder(tmp_path: Path):
@@ -174,3 +210,29 @@ def test_非法日期不算文件名日期(tmp_path):
     f.write_bytes(b"x")
     _, reason = read_taken_time(f)
     assert reason != "filename"
+
+
+def test_copy_is_idempotent(tmp_path: Path):
+    """copy 模式保留源文件，重复运行不能越复制越多。"""
+    from phototidy.config import Config
+    from phototidy.organizer import organize
+    src = tmp_path / "src"
+    make_photo(src / "a.jpg", datetime(2023, 8, 1))
+    for _ in range(4):
+        organize(src, src / "整理后", Config(copy=True))
+    produced = sorted(p.relative_to(src / "整理后").as_posix()
+                      for p in (src / "整理后").rglob("*.jpg"))
+    assert produced == ["2023/08/a.jpg"], produced
+
+
+def test_copy_idempotent_with_batch_duplicates(tmp_path: Path):
+    """两个同名源文件的复制也不能在重复运行时增殖。"""
+    from phototidy.config import Config
+    from phototidy.organizer import organize
+    src = tmp_path / "src"
+    make_photo(src / "a" / "same.jpg", datetime(2023, 8, 1))
+    make_photo(src / "b" / "same.jpg", datetime(2023, 8, 1))
+    for _ in range(3):
+        organize(src, src / "整理后", Config(copy=True))
+    assert all("_1_1" not in p.name and "_2" not in p.name
+               for p in (src / "整理后").rglob("*.jpg"))

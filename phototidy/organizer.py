@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import filecmp
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -40,6 +41,37 @@ class Result:
         return "\n".join(lines)
 
 
+def _is_within(path: Path, parent: Path) -> bool:
+    """path 是否等于 parent 或位于 parent 之下（纯路径比较，不碰磁盘）。"""
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def _same_content_exists(src: Path, folder: Path) -> bool:
+    """folder 里是否已经有一份和 src 字节完全一样的文件。
+
+    copy 模式会保留源文件，重复运行时「绝不覆盖」的特性会让工具
+    不停造出 a_1.jpg、a_2.jpg……这里用内容比对实现幂等。
+    """
+    if not folder.exists():
+        return False
+    try:
+        size = src.stat().st_size
+    except OSError:
+        return False
+    for p in folder.iterdir():
+        try:
+            if p.is_file() and p.stat().st_size == size \
+                    and filecmp.cmp(src, p, shallow=False):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _progress(done: int, total: int, label: str) -> None:
     if not sys.stderr.isatty():
         return
@@ -63,12 +95,33 @@ def organize(source: Path, dest: Path, config: Config) -> Result:
     for directory in config.ignore_dirs or []:
         files = [f for f in files if directory not in f.parts]
 
+    # 目标目录常常就在源目录内部（默认就是 源目录/整理后）。
+    # 递归扫描不把它排除，第二次运行会把上次整理好的照片再扫一遍，
+    # 于是 unique_path 不停加后缀，相册里冒出 a_1.jpg、a_1_1.jpg……
+    # 这是「默认目标在源内 + 递归 + 绝不覆盖」三个特性叠出来的复合缺陷。
+    dest_abs = dest.resolve()
+    try:
+        dest_abs.relative_to(source.resolve())
+        dest_inside_source = True
+    except ValueError:
+        dest_inside_source = False
+    if dest_inside_source:
+        files = [f for f in files
+                 if not _is_within(f.resolve(), dest_abs)]
+
     if not files:
         return result
 
-    plans = ensure_unique_within_batch(
-        build_plan(files, dest, config.date_fmt,
-                   strict_date=config.strict_date))
+    raw_plans = build_plan(files, dest, config.date_fmt,
+                           strict_date=config.strict_date)
+    if config.copy:
+        # 复制模式保留源文件，必须幂等：目标里已有同内容文件就跳过，
+        # 否则每跑一次就多一份 _1、_2。
+        kept = [p for p in raw_plans
+                if not _same_content_exists(p.src, p.dst.parent)]
+        result.skipped += len(raw_plans) - len(kept)
+        raw_plans = kept
+    plans = ensure_unique_within_batch(raw_plans)
     result.plans = plans
     total = len(plans)
 

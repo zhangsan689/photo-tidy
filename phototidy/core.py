@@ -93,7 +93,7 @@ def read_taken_time(path: Path) -> tuple[datetime | None, str]:
     # 3) 路径里的日期目录，如 .../2023/08/xxx.jpg
     #    必须排在「文件修改时间」之前：照片从旧相册拷进来时 mtime 会变成拷贝当天，
     #    而目录名往往是人当初按时间分的，更接近真实拍摄时间。
-    m = re.search(r"(20\d{2})[\\/](1[0-2]|0?[1-9])(?![\d])", str(path.parent))
+    m = re.search(r"(20\d{2})[\\/](1[0-2]|0?[1-9])(?=[\\/]|$)", str(path.parent))
     if m:
         try:
             return datetime(int(m.group(1)), int(m.group(2)), 1), "filepath"
@@ -144,9 +144,12 @@ def build_plan(files: list[Path], dest: Path, date_fmt: str,
         保证照片仍能按大致时间归类。
     strict_date=True：只用 EXIF / 文件名 / 路径里的日期，
         完全判断不出的统一放进「未识别日期」，不拿 mtime 猜。
+
+    批次内与目标目录已有文件的重名冲突，统一由
+    ensure_unique_within_batch 处理，这里不做任何去重，
+    避免两处各加一次后缀滚出 name_1_1 这种名字。
     """
     plans: list[Plan] = []
-    seen: dict[Path, int] = {}
     for src in files:
         taken, reason = read_taken_time(src)
         if strict_date and reason in ("mtime", "unknown"):
@@ -156,24 +159,36 @@ def build_plan(files: list[Path], dest: Path, date_fmt: str,
         else:
             folder = dest / taken.strftime(date_fmt)
         target = unique_path(folder / src.name)
-        # 同一批次内重名也要错开
-        if target in seen:
-            seen[target] += 1
-            target = target.with_name(f"{target.stem}_{seen[target]}{target.suffix}")
-        seen[target] = 0
         plans.append(Plan(src=src, dst=target, taken=taken, reason=reason))
     return plans
 
 
 def ensure_unique_within_batch(plans: list[Plan]) -> list[Plan]:
-    """确保同一批次内不会有两条计划指向同一路径。"""
-    used: dict[Path, int] = {}
+    """确保同一批次内不会有两条计划指向同一路径。
+
+    后缀必须基于「原始文件名」递增：若在上一次结果上继续追加，
+    会滚出 name_1_1.jpg、name_1_1_1.jpg 这种越来越长的名字。
+    磁盘上已存在的文件与批次内已分配的目标，共用同一套已占用集合。
+    """
+    used: set[Path] = set()
     result: list[Plan] = []
     for plan in plans:
         target = plan.dst
-        if target in used:
-            used[target] += 1
-            target = target.with_name(f"{target.stem}_{used[target]}{target.suffix}")
-        used[target] = 0
-        result.append(Plan(plan.src, target, plan.taken, plan.reason))
+        if target not in used and not target.exists():
+            used.add(target)
+            result.append(plan)
+            continue
+        stem, suffix, parent = plan.dst.stem, plan.dst.suffix, plan.dst.parent
+        # 去掉 unique_path 可能已经加过的 _N，回到原始文件名再递增
+        import re as _re
+        m = _re.search(r"^(.*)_(\d+)$", stem)
+        base = m.group(1) if m else stem
+        i = 1
+        while True:
+            candidate = parent / f"{base}_{i}{suffix}"
+            if candidate not in used and not candidate.exists():
+                break
+            i += 1
+        used.add(candidate)
+        result.append(Plan(plan.src, candidate, plan.taken, plan.reason))
     return result
