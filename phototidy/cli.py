@@ -33,9 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="复制模式，保留源文件（默认是移动）")
     parser.add_argument("--dry-run", action="store_true",
                         help="预演：只打印将要发生什么，不动任何文件")
-    # 注意：这里不能用 --recursive/--no-recursive 的成对写法。
-    # 因为 dest 是可选位置参数，argparse 会把 "--no-recursive" 之后的
-    # 值误当成位置参数，导致 args.recursive 直接缺失。
+    # dest 是可选位置参数，--recursive/--no-recursive 成对写法会被 argparse 误吞。
     parser.add_argument("--no-recursive", action="store_true",
                         help="只处理源目录顶层，不遍历子目录")
     parser.add_argument("--include-videos", action="store_true",
@@ -58,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_init_config() -> int:
     target = Path.cwd() / "phototidy.toml"
     if target.exists():
-        print(f"⚠️  {target} 已存在，未覆盖。", file=sys.stderr)
+        print(f"{target} 已存在，未覆盖。", file=sys.stderr)
         return 1
     body = (
         "# photo-tidy 配置示例\n"
@@ -77,13 +75,13 @@ def cmd_init_config() -> int:
         'ignore_dirs = [".git", "__pycache__", ".phototidy"]\n'
     )
     target.write_text(body, encoding="utf-8")
-    print(f"✅ 已生成配置：{target}")
+    print(f"已生成 {target}")
     return 0
 
 
 def cmd_info(path: Path) -> int:
     if not path.exists():
-        print(f"❌ 文件不存在：{path}", file=sys.stderr)
+        print(f"文件不存在: {path}", file=sys.stderr)
         return 1
     taken, reason = read_taken_time(path)
     when = taken.strftime("%Y-%m-%d %H:%M:%S") if taken else "无法识别"
@@ -125,16 +123,16 @@ def main(argv: list[str] | None = None) -> int:
                   else source / "整理后")
 
     if config.dry_run:
-        print("🔍 预演模式：不会改动任何文件\n")
+        print("预演模式，不会改动任何文件\n")
 
     try:
         result = organize(source, dest, config)
     except (FileNotFoundError, NotADirectoryError) as exc:
-        print(f"❌ {exc}", file=sys.stderr)
+        print(f"{exc}", file=sys.stderr)
         return 1
 
     if result.total == 0:
-        print("📭 没找到可整理的照片。")
+        print("没找到可整理的照片。")
         print("   支持的格式：" + "、".join(sorted(
             {".jpg", ".jpeg", ".png", ".heic", ".cr2", ".nef", ".arw", ".dng"})))
         return 0

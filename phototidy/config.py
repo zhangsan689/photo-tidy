@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""配置加载：支持 ~/.phototidy.toml 与项目内 phototidy.toml。"""
+"""配置加载。"""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Config:
                 try:
                     data.update(_read_toml(candidate))
                 except Exception as exc:  # 配置坏了不该让程序崩
-                    print(f"⚠️  配置文件读取失败 {candidate}: {exc}", file=sys.stderr)
+                    print(f"配置文件读取失败，已忽略 {candidate}: {exc}", file=sys.stderr)
                 break
         known = {k: v for k, v in data.items() if k in DEFAULTS}
         return cls(**known)

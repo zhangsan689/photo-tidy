@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""整理执行器：把计划落成实际的文件操作，带进度与回滚。"""
+"""执行整理计划。"""
 
 from __future__ import annotations
 
@@ -26,23 +26,23 @@ class Result:
 
     def summary(self) -> str:
         lines = [
-            "───────── 整理完成 ─────────",
+            "整理完成",
             f"  扫描到文件：{self.total}",
             f"  成功处理　：{self.done}",
             f"  已跳过　　：{self.skipped}",
             f"  失败　　　：{len(self.failed)}",
         ]
         if self.failed:
-            lines.append("  失败明细：")
+            lines.append("  失败明细:")
             for path, reason in self.failed[:10]:
-                lines.append(f"    · {path.name} → {reason}")
+                lines.append(f"    - {path.name} → {reason}")
             if len(self.failed) > 10:
                 lines.append(f"    …… 另有 {len(self.failed) - 10} 条")
         return "\n".join(lines)
 
 
 def _is_within(path: Path, parent: Path) -> bool:
-    """path 是否等于 parent 或位于 parent 之下（纯路径比较，不碰磁盘）。"""
+    """path 是否位于 parent 之下。"""
     try:
         path.relative_to(parent)
         return True
@@ -51,11 +51,7 @@ def _is_within(path: Path, parent: Path) -> bool:
 
 
 def _same_content_exists(src: Path, folder: Path) -> bool:
-    """folder 里是否已经有一份和 src 字节完全一样的文件。
-
-    copy 模式会保留源文件，重复运行时「绝不覆盖」的特性会让工具
-    不停造出 a_1.jpg、a_2.jpg……这里用内容比对实现幂等。
-    """
+    """folder 里是否已有和 src 字节相同的文件（copy 模式幂等用）。"""
     if not folder.exists():
         return False
     try:
@@ -83,7 +79,7 @@ def _progress(done: int, total: int, label: str) -> None:
 
 
 def organize(source: Path, dest: Path, config: Config) -> Result:
-    """按配置整理 source 下的照片到 dest。"""
+    """整理 source 到 dest。"""
     result = Result()
 
     if not source.exists():
@@ -95,10 +91,7 @@ def organize(source: Path, dest: Path, config: Config) -> Result:
     for directory in config.ignore_dirs or []:
         files = [f for f in files if directory not in f.parts]
 
-    # 目标目录常常就在源目录内部（默认就是 源目录/整理后）。
-    # 递归扫描不把它排除，第二次运行会把上次整理好的照片再扫一遍，
-    # 于是 unique_path 不停加后缀，相册里冒出 a_1.jpg、a_1_1.jpg……
-    # 这是「默认目标在源内 + 递归 + 绝不覆盖」三个特性叠出来的复合缺陷。
+    # 默认 dest 就在源内，不排除的话重复运行会把整理好的照片再扫一遍。
     dest_abs = dest.resolve()
     try:
         dest_abs.relative_to(source.resolve())
@@ -115,8 +108,7 @@ def organize(source: Path, dest: Path, config: Config) -> Result:
     raw_plans = build_plan(files, dest, config.date_fmt,
                            strict_date=config.strict_date)
     if config.copy:
-        # 复制模式保留源文件，必须幂等：目标里已有同内容文件就跳过，
-        # 否则每跑一次就多一份 _1、_2。
+        # copy 保留源文件，得靠内容比对保证幂等。
         kept = [p for p in raw_plans
                 if not _same_content_exists(p.src, p.dst.parent)]
         result.skipped += len(raw_plans) - len(kept)
@@ -159,7 +151,7 @@ def _pad(text: str, width: int) -> str:
 
 
 def format_plan_table(plans: list[Plan], limit: int = 20) -> str:
-    """预演模式下把计划渲染成表格。"""
+    """预演时渲染计划表。"""
     rows = ["  " + _pad("源文件", 30) + _pad("拍摄时间", 21)
             + _pad("来源", 10) + "目标文件夹",
             "  " + "-" * 72]

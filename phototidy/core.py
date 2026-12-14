@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""核心逻辑：读取照片拍摄时间，规划目标路径。"""
+"""读取拍摄时间，规划目标路径。"""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ class Plan:
 
 
 def _parse_exif_datetime(raw) -> datetime | None:
-    """把 EXIF 里的时间字符串解析成 datetime。"""
+    """解析 EXIF 时间字符串。"""
     if raw is None:
         return None
     text = str(raw).strip().strip("\x00")
@@ -56,7 +56,7 @@ def _parse_exif_datetime(raw) -> datetime | None:
 
 
 def read_taken_time(path: Path) -> tuple[datetime | None, str]:
-    """按优先级读取拍摄时间：EXIF → 文件名 → 日期目录 → 修改时间。"""
+    """按 EXIF → 文件名 → 日期目录 → 修改时间 的顺序找拍摄时间。"""
     # 1) EXIF
     try:
         from PIL import Image
@@ -79,8 +79,7 @@ def read_taken_time(path: Path) -> tuple[datetime | None, str]:
 
     import re
 
-    # 2) 文件名里的日期，如 IMG_20230815_140322.jpg / 2023-08-15 照片.jpg
-    #    只认看起来像日期的写法，且必须能通过日历校验（排除 20239999 这类误匹配）
+    # 文件名里的日期，如 IMG_20230815_140322.jpg
     m = re.search(r"(20\d{2})[-_:. ]?(\d{2})[-_:. ]?(\d{2})", path.stem)
     if m:
         try:
@@ -90,9 +89,7 @@ def read_taken_time(path: Path) -> tuple[datetime | None, str]:
         except ValueError:
             pass
 
-    # 3) 路径里的日期目录，如 .../2023/08/xxx.jpg
-    #    必须排在「文件修改时间」之前：照片从旧相册拷进来时 mtime 会变成拷贝当天，
-    #    而目录名往往是人当初按时间分的，更接近真实拍摄时间。
+    # 日期目录要排在 mtime 前：拷贝会改掉 mtime，目录名反而更准。
     m = re.search(r"(20\d{2})[\\/](1[0-2]|0?[1-9])(?=[\\/]|$)", str(path.parent))
     if m:
         try:
@@ -100,9 +97,7 @@ def read_taken_time(path: Path) -> tuple[datetime | None, str]:
         except ValueError:
             pass
 
-    # 4) 兜底：文件修改时间。
-    #    标记为 "mtime" 而非 "unknown"——调用方据此区分
-    #    「完全无从判断」和「有值但只是文件系统时间」。
+    # 兜底用 mtime，strict_date 靠 reason 把它和真日期区分开。
     try:
         return datetime.fromtimestamp(path.stat().st_mtime), "mtime"
     except OSError:
@@ -120,11 +115,7 @@ def scan_files(root: Path, recursive: bool = True,
 
 
 def unique_path(dst: Path) -> Path:
-    """目标已存在时追加 _1 / _2，绝不覆盖。
-
-    注意：必须基于「原始文件名」递增。若在上一次结果上继续加后缀，
-    photo_1.jpg 被占用时会算出 photo_1_1.jpg，越滚越长。
-    """
+    """目标已存在就加 _1 / _2，后缀必须基于原文件名递增。"""
     if not dst.exists():
         return dst
     stem, suffix, parent = dst.stem, dst.suffix, dst.parent
@@ -138,17 +129,7 @@ def unique_path(dst: Path) -> Path:
 
 def build_plan(files: list[Path], dest: Path, date_fmt: str,
                strict_date: bool = False) -> list[Plan]:
-    """为一批文件生成整理计划。
-
-    strict_date=False（默认）：识别不出拍摄时间时用文件修改时间兜底，
-        保证照片仍能按大致时间归类。
-    strict_date=True：只用 EXIF / 文件名 / 路径里的日期，
-        完全判断不出的统一放进「未识别日期」，不拿 mtime 猜。
-
-    批次内与目标目录已有文件的重名冲突，统一由
-    ensure_unique_within_batch 处理，这里不做任何去重，
-    避免两处各加一次后缀滚出 name_1_1 这种名字。
-    """
+    """生成整理计划；重名冲突统一交给 ensure_unique_within_batch 处理。"""
     plans: list[Plan] = []
     for src in files:
         taken, reason = read_taken_time(src)
@@ -164,12 +145,7 @@ def build_plan(files: list[Path], dest: Path, date_fmt: str,
 
 
 def ensure_unique_within_batch(plans: list[Plan]) -> list[Plan]:
-    """确保同一批次内不会有两条计划指向同一路径。
-
-    后缀必须基于「原始文件名」递增：若在上一次结果上继续追加，
-    会滚出 name_1_1.jpg、name_1_1_1.jpg 这种越来越长的名字。
-    磁盘上已存在的文件与批次内已分配的目标，共用同一套已占用集合。
-    """
+    """批次内路径不冲突，后缀基于原文件名递增。"""
     used: set[Path] = set()
     result: list[Plan] = []
     for plan in plans:
