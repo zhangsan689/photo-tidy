@@ -36,7 +36,11 @@ jobs:
       - name: 运行测试
         run: pytest -v
       - name: 命令行能正常启动
-        run: phototidy --help
+        run: |
+          phototidy --help
+          mendkit --help
+      - name: 修补模块的边界验证
+        run: python3 scripts/verify_edge.py
 
   release:
     needs: test

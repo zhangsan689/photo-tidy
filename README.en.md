@@ -126,6 +126,27 @@ With `[exif]` installed, yes, EXIF is read normally. Without the plugin, HEIC fa
 **Q: What happens if it fails halfway?**
 Files already processed are in place, the rest are untouched. Use `--copy` the first time.
 
+## A few repair tools
+
+There's also a launcher script `mendkit` for unrelated small jobs:
+
+```bash
+python3 mendkit            # list commands
+python3 mendkit photos ... # the photo sorter above
+```
+
+| Command | What it does |
+|---|---|
+| `zipfix` | Rebuild the directory of a ZIP whose tail or central directory is broken but data is fine |
+| `lyrics` | Rewrite broken timestamps and encoding while keeping the lyric text |
+| `tags` | Detect the real encoding of MP3 lyrics and cover descriptions, then rewrite both the flag and the text |
+| `media` | Real transcoding, not renaming; the WAV path is built in, others need a local ffmpeg |
+
+These commands use only the standard library. To add a feature, drop one new py
+under `mods/` and add a line to the registry in `mendkit.py`; existing modules
+stay untouched. `media` checks for ffmpeg first and says so when it's missing,
+rather than quietly changing the extension.
+
 ## License
 
 [MIT](./LICENSE) © zhangsan689

@@ -5,7 +5,7 @@ from .config import Config
 from .core import Plan, build_plan, read_taken_time, scan_files, unique_path
 from .organizer import Result, format_plan_table, organize
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Config",

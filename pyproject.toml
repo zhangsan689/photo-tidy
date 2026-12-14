@@ -1,6 +1,6 @@
 [project]
 name = "photo-tidy"
-version = "0.2.0"
+version = "0.3.0"
 description = "按拍摄时间把照片整理进 年/月 文件夹的中文命令行工具"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -16,6 +16,7 @@ dev = ["pytest>=7.0", "build"]
 
 [project.scripts]
 phototidy = "phototidy.cli:main"
+mendkit = "mendkit:main"
 
 [project.urls]
 Homepage = "https://github.com/zhangsan689/photo-tidy"
@@ -23,10 +24,11 @@ Repository = "https://github.com/zhangsan689/photo-tidy"
 Issues = "https://github.com/zhangsan689/photo-tidy/issues"
 
 [tool.setuptools.packages.find]
-include = ["phototidy*"]
+include = ["phototidy*", "mods*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.setuptools]
+py-modules = ["mendkit"]
 include-package-data = true
