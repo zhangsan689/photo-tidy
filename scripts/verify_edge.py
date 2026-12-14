@@ -30,6 +30,20 @@ def cli(cmd):
     return subprocess.run([sys.executable, str(ROOT / "mendkit")] + cmd,
                           cwd=ROOT, capture_output=True, text=True)
 
+def make_bad_mp3(p):
+    """自带一份标 latin-1 实为 GBK 的 ID3v2.3 样本。"""
+    def frame(fid, body):
+        return fid.encode() + struct.pack(">I", len(body)) + b"\x00\x00" + body
+    frames = (frame("TIT2", b"\x00" + "夏天的照片".encode("gb18030")) +
+              frame("USLT", b"\x00eng" + "描述".encode("gb18030") +
+                    b"\x00" + "歌词在这里".encode("gb18030")) +
+              frame("APIC", b"\x00image/jpeg\x00\x03" +
+                    "封面".encode("gb18030") + b"\x00" + b"\xff\xd8\xff\xd9"))
+    p.write_bytes(b"ID3\x03\x00\x00" + struct.pack(">I", len(frames)) +
+                  frames + b"\xff\xfb\x90\x64" + bytes(range(32)))
+    return p
+
+
 def make_zip(p):
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
         for n, d in {"a.txt": b"aaa", "b.bin": bytes(range(32))}.items():
@@ -112,7 +126,7 @@ with zipfile.ZipFile(B / "偏移坏.fixed.zip") as z:
     ck("偏移坏修完内容一致", z.testzip() is None and set(z.namelist()) == {"a.txt", "b.bin"})
 
 # tags × 已经是 UTF-8 × APIC × USLT 同时存在，不能二次损坏
-src = Path("/tmp/mendkit_v/标签坏.mp3")
+src = make_bad_mp3(B / "自带坏标签.mp3")
 tags.repair(src, B / "一次修好.mp3")
 tags.repair(B / "一次修好.mp3", B / "二次修.mp3")
 _, _, f1, a1 = tags.parse((B / "一次修好.mp3").read_bytes())
@@ -120,8 +134,8 @@ _, _, f2, a2 = tags.parse((B / "二次修.mp3").read_bytes())
 ck("tags 二次运行幂等", [x.body for x in f1] == [x.body for x in f2] and a1 == a2)
 
 # lyrics × 修好的文件再修一次，文本不漂移
-r = ly.repair(B / "坏.fixed.lrc" if (B / "坏.fixed.lrc").exists() else Path("/tmp/mendkit_v/坏.fixed.lrc"),
-              B / "歌词二次.lrc")
+(B / "自带歌词.lrc").write_bytes("[00:12.34]第一句\n[01:05.00]第二句\n".encode("gbk"))
+ly.repair(B / "自带歌词.lrc", B / "歌词二次.lrc")
 r2 = ly.repair(B / "歌词二次.lrc", B / "歌词三次.lrc")
 ck("lyrics 二次运行幂等", ly.verify(B / "歌词二次.lrc") == ly.verify(B / "歌词三次.lrc"))
 
