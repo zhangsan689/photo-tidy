@@ -10,19 +10,15 @@
 
 ## 安装
 
-```bash
-pip install photo-tidy
-```
-
-要读 EXIF 得装 Pillow：
+还没传到 PyPI，从仓库装：
 
 ```bash
-pip install photo-tidy[exif]
+pip install "photo-tidy[exif] @ git+https://github.com/zhangsan689/photo-tidy.git"
 ```
 
-不装也能跑，只是判断日期时只能靠文件名和修改时间。
+`[exif]` 是 Pillow，读 EXIF 要用。不装也能跑，只是判断日期时只能靠文件名和修改时间。
 
-从源码跑：
+也可以从 [Releases](https://github.com/zhangsan689/photo-tidy/releases) 下载 wheel 直接装，或者从源码跑：
 
 ```bash
 git clone https://github.com/zhangsan689/photo-tidy.git

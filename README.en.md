@@ -10,19 +10,15 @@ Camera cards, phone exports and chat-app saves usually end up in one flat folder
 
 ## Install
 
-```bash
-pip install photo-tidy
-```
-
-Reading EXIF needs Pillow:
+Not on PyPI yet, install from the repo:
 
 ```bash
-pip install photo-tidy[exif]
+pip install "photo-tidy[exif] @ git+https://github.com/zhangsan689/photo-tidy.git"
 ```
 
-It runs without Pillow too, but then only filenames and modification times are available for dating files.
+`[exif]` pulls in Pillow for reading EXIF. It runs without Pillow too, but then only filenames and modification times are available for dating files.
 
-From source:
+Or grab the wheel from [Releases](https://github.com/zhangsan689/photo-tidy/releases), or install from source:
 
 ```bash
 git clone https://github.com/zhangsan689/photo-tidy.git
