@@ -236,3 +236,23 @@ def test_copy_idempotent_with_batch_duplicates(tmp_path: Path):
         organize(src, src / "整理后", Config(copy=True))
     assert all("_1_1" not in p.name and "_2" not in p.name
                for p in (src / "整理后").rglob("*.jpg"))
+
+
+def test_config_toml_fallback(monkeypatch, tmp_path):
+    """3.9/3.10 走 toml 降级分支时，配置文件同样能被读到。"""
+    import phototidy.config as cfg
+    monkeypatch.setattr(cfg.sys, "version_info", (3, 9, 0))
+    p = tmp_path / "phototidy.toml"
+    p.write_text('[phototidy]\ndate_fmt = "%Y-%m"\ncopy = true\n', encoding="utf-8")
+    data = cfg._read_toml(p)
+    assert data.get("date_fmt") == "%Y-%m" and data.get("copy") is True
+
+
+def test_config_loads_fallback(monkeypatch, tmp_path):
+    import phototidy.config as cfg
+    monkeypatch.setattr(cfg.sys, "version_info", (3, 9, 0))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "phototidy.toml").write_text(
+        '[phototidy]\ndate_fmt = "%Y-%m"\n', encoding="utf-8")
+    c = cfg.Config.load()
+    assert c.date_fmt == "%Y-%m"
