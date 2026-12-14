@@ -1,5 +1,7 @@
 # photo-tidy
 
+[English](README.en.md) | 简体中文
+
 ![整理前后对比](docs/demo.png)
 
 按拍摄时间把照片归进 `年/月` 文件夹。
@@ -129,3 +131,5 @@ ignore_dirs = [".git", "__pycache__", ".phototidy"]
 ## 许可
 
 [MIT](./LICENSE) © zhangsan689
+
+如果好用就给个星吧。
