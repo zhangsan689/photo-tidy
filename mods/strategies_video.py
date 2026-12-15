@@ -27,6 +27,9 @@ def atoms(d: bytes):
             hdr = 16
         else:
             hdr = 8
+        if sz == 0:
+            # size=0 表示这个 atom 一直延伸到文件尾，是合法写法
+            sz = len(d) - i
         if sz < hdr or i + sz > len(d):
             out.append({"type": typ, "start": i, "size": -1, "bad": True})
             break

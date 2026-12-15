@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import sys
 import time
@@ -59,13 +60,77 @@ class Context:
         self.fmt = formats.probe(self.path)
         self.notes = []
         self.started = time.time()
+        self.override_data = None
+        self.snapshot = self._snapshot()
+
+    def _snapshot(self):
+        """原件指纹 + 小文件完整快照，用来发现「策略改了原件」并退回去。"""
+        s = {"size": -1, "mtime_ns": -1, "head": "", "bytes": None}
+        try:
+            st = self.path.stat()
+            s["size"], s["mtime_ns"] = st.st_size, st.st_mtime_ns
+            with self.path.open("rb") as f:
+                head = f.read(65536)
+                if st.st_size <= 32 * 1024 * 1024:
+                    s["bytes"] = head + f.read()
+                else:
+                    try:
+                        f.seek(max(0, st.st_size - 65536))
+                        s["tail"] = f.read(65536)
+                    except OSError:
+                        pass
+                s["head"] = sha(head + s.get("tail", b""))
+        except OSError:
+            pass
+        return s
+
+    def restore_original(self):
+        """原件被策略改过就尽量还原；还原不了返回 False，明说而不装没事。"""
+        snap = self.snapshot
+        if snap["bytes"] is None:
+            return False
+        try:
+            self.path.write_bytes(snap["bytes"])
+        except OSError:
+            return False
+        try:
+            # 时间戳拨不回去只是元数据差异，字节已经还原，不该判失败
+            os.utime(str(self.path), ns=(snap["mtime_ns"], snap["mtime_ns"]))
+        except OSError:
+            pass
+        return True
+
+    def original_intact(self):
+        try:
+            st = self.path.stat()
+        except OSError:
+            return False
+        snap = self.snapshot
+        if st.st_size != snap["size"] or st.st_mtime_ns != snap["mtime_ns"]:
+            return False
+        try:
+            with self.path.open("rb") as f:
+                head = f.read(65536)
+                tail = b""
+                if st.st_size > 65536:
+                    f.seek(max(0, st.st_size - 65536))
+                    tail = f.read(65536)
+            return sha(head + tail) == snap["head"]
+        except OSError:
+            return False
 
     def dest(self, suffix=".fixed"):
-        name = self.path.stem + suffix + self.path.suffix
+        # suffix 自带完整扩展名（如 .fixed.zip）时不要再拼一次原后缀，
+        # 否则 broken.zip 会变成 broken.fixed.zip.zip
+        if suffix.count(".") > 1 and suffix.endswith(self.path.suffix):
+            name = self.path.stem + suffix
+        else:
+            name = self.path.stem + suffix + self.path.suffix
         return (self.outdir / name) if self.outdir else self.path.with_name(name)
 
     def data(self):
-        return self.path.read_bytes()
+        return self.override_data if self.override_data is not None \
+            else self.path.read_bytes()
 
     def note(self, text):
         self.notes.append(text)
@@ -133,8 +198,10 @@ class Pipeline:
             result = o
         result["attempts"] = attempts
         result["strategy"] = ""
-        result["reason"] = result.get("reason") or \
-            "%d 条策略都没成，最后一条给出: %s" % (len(chain), attempts[-1]["reason"])
+        result["status"] = "failed"
+        result["reason"] = "%d 条策略都没成，最后一条 %s 给出 %s: %s" % (
+            len(chain), attempts[-1]["strategy"], attempts[-1]["status"],
+            attempts[-1]["reason"])
         return self._finalize(ctx, result)
 
     def _finalize(self, ctx, o):
@@ -143,7 +210,17 @@ class Pipeline:
         o["category"] = ctx.fmt.get("category")
         o["size"] = ctx.fmt.get("size")
         o["notes"] = list(ctx.notes)
+        # 早期策略用单数 note 塞过提示，统一并进来，别让信息静默丢掉
+        single = o.pop("note", "")
+        if single:
+            o["notes"].append(single)
         o["elapsed"] = round(time.time() - ctx.started, 3)
+        if not ctx.original_intact():
+            o["original_modified"] = True
+            if ctx.restore_original():
+                o["notes"].append("有策略改动了原件，已从快照还原")
+            else:
+                o["notes"].append("原件被策略改动，文件太大没留完整快照，无法自动还原")
         if o["status"] == "failed":
             self._failure(ctx, o)
         return o
@@ -151,8 +228,9 @@ class Pipeline:
     def _failure(self, ctx, o):
         """失败收尾：原件不动，只留报告和可选的隔离副本。"""
         o["original_untouched"] = True
+        # 报告里的校验和指原件，不能拿 ctx.data()（可能是分卷拼合后的替代数据）
         try:
-            o["sha256"] = sha(ctx.data())
+            o["sha256"] = sha(ctx.path.read_bytes())
         except OSError:
             o["sha256"] = ""
         report = ctx.reports or (ctx.path.parent / ".mendkit-reports")
@@ -242,7 +320,7 @@ def format_outcome(o) -> str:
         lines.append("  报告: " + o["report"])
     if o.get("quarantine"):
         lines.append("  隔离副本: " + o["quarantine"])
-    for n in o.get("notes", []):
+    for n in list(o.get("notes", [])) + ([o["note"]] if o.get("note") else []):
         lines.append("  注意: " + n)
     return "\n".join(lines)
 

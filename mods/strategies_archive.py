@@ -43,11 +43,13 @@ def multipart(ctx):
             blob += x.read_bytes()
         except OSError:
             return outcome("failed", "multipart", "有一片读不了，退回单卷")
-    o = outcome("partial", "multipart",
+    o = outcome("failed", "multipart",
                 "拼了 %d 片共 %d 字节，交给条目级策略继续" % (len(parts), len(blob)))
     o["parts"] = [x.name for x in parts]
     ctx.note("分卷拼合只是字节相加，不等于修好了校验信息")
-    pipeline.write_result(ctx, o, bytes(blob), ".joined")
+    # 拼合结果放进 ctx 的替代数据，后面 zip-entries / zip-rebuild 直接读；
+    # 返回 failed 才不会让链停在这里，也就不冒充最终修复结论
+    ctx.override_data = bytes(blob)
     return o
 
 

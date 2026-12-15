@@ -74,6 +74,27 @@ CATEGORY = {
 }
 
 
+# 不在 SIMPLE / FTYP_BRANDS 里的 kind，也得有正确扩展名，否则会把
+# 明明写对的文件名报成「与真实格式不符」
+EXTRA_EXT = {
+    "wav": {".wav"}, "avi": {".avi"}, "webp": {".webp"},
+    "qoi": {".qoi"}, "riff": {".wav", ".avi", ".webp"},
+    "aiff": {".aiff", ".aif", ".aifc"},
+    "jpg": {".jpg", ".jpeg", ".jpe"}, "zip": {".zip", ".docx", ".xlsx",
+            ".pptx", ".apk", ".jar", ".epub", ".odt", ".ods", ".odp"},
+    "mp3": {".mp3"}, "mp2": {".mp2", ".mp3"}, "mp1": {".mp1", ".mp3"},
+    "aac": {".aac", ".adts"}, "ts": {".ts", ".m2ts", ".mts"},
+    "tar": {".tar"}, "mpeg-video": {".m1v", ".m2v", ".mpg", ".mpeg"},
+    "mpeg-ps": {".mpg", ".mpeg", ".vob", ".ps"},
+    "crx": {".crx"}, "tif": {".tif", ".tiff"},
+    "heif": {".heif", ".heic"}, "heic": {".heic", ".heif"},
+    "m4a": {".m4a", ".m4b"}, "m4v": {".m4v", ".mp4"},
+    "3gp": {".3gp", ".3g2"}, "mov": {".mov"}, "mp4": {".mp4"},
+    "avif": {".avif"}, "mkv": {".mkv", ".webm", ".mka", ".mks"},
+    "asf": {".asf", ".wmv", ".wma"}, "flv": {".flv"},
+}
+
+
 def _candidate_ext(kind, container):
     for n, cat, cont, sig, exts in SIMPLE:
         if n == kind:
@@ -81,12 +102,15 @@ def _candidate_ext(kind, container):
     for brand, (k, exts) in FTYP_BRANDS.items():
         if k == kind:
             return exts
+    if kind in EXTRA_EXT:
+        return EXTRA_EXT[kind]
     return {".zip"} if container == "zip" else set()
 
 
 def _mpeg_sync(head: bytes):
     """MPEG 音频帧头：11 位同步 + 版本/层/保护位合法性。"""
-    for i in range(0, min(len(head), 4096) - 1):
+    # 要读到 head[i+2]，上界必须留够 3 字节，短文件不能越界
+    for i in range(0, min(len(head), 4096) - 3):
         if head[i] != 0xFF or (head[i + 1] & 0xE0) != 0xE0:
             continue
         ver = (head[i + 1] >> 3) & 3
@@ -100,7 +124,7 @@ def _mpeg_sync(head: bytes):
 
 
 def _aac_adts(head: bytes):
-    for i in range(0, min(len(head), 4096) - 1):
+    for i in range(0, min(len(head), 4096) - 2):
         if head[i] == 0xFF and (head[i + 1] & 0xF6) == 0xF0:
             return "aac"
     return None

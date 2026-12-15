@@ -1,5 +1,44 @@
 # 更新记录
 
+## 0.5.1
+
+这轮只修 bug、补框架缺陷，没加新功能。「原件全程只读」从口头约定改成
+框架保证：Context 记原件指纹和快照，管线收尾核对，被策略改过就还原并
+在结果里写明；失败报告里的 SHA256 固定取原件，不取分卷拼合的替代数据。
+
+复现出来并修掉的：
+
+- MPEG 帧扫描算 ID3v2 syncsafe 长度时第 3 字节写成 `& 7`，高位全丢，
+  带大标签的 MP3 起点算错；与 `formats` 里正确写法对齐成 `& 0x7F`
+- `_candidate_ext` 只查两张表，wav/avi/jpg/mp3/aac/ts/tar 等大半格式
+  没有候选扩展名，**正确文件名被误报成「与真实格式不符」**；补完整表
+- `Context.dest` 对自带扩展名的后缀又拼一次原后缀，`broken.zip` 产出
+  `broken.fixed.zip.zip`
+- 分卷拼合返回 `partial` 被当成成功停链，注释说「交给条目级策略继续」，
+  实际后面的 zip-entries / zip-rebuild 永远轮不到；改成写进替代数据并
+  返回 failed 让链继续
+- 全链 skipped 时终态是 `skipped` 却带着「都没成」的理由、也不写报告；
+  统一收敛成 failed 并保证报告落盘
+- 早期策略用单数 `note` 塞提示，`format_outcome` 读的是 `notes`，信息静默
+  丢失；两处都兼容并合并
+- ISO-BMFF 的 atom `size=0`（延伸到文件尾，合法写法）被判成坏块
+- `_mpeg_sync` 和 `_aac_adts` 的循环上界没留够读取余量，两三个字节的短
+  文件在 Context 构造阶段就抛 IndexError —— 这个异常在管线启动**之前**，
+  用户会直接看到 traceback
+- 策略若在抛异常前直接写原件，接住异常也拦不住文件被改；补了上述快照
+  恢复，并覆盖了「抛异常 + 改原件 + 后续成功」这种复合场景
+- `restore_original` 里 `os.utime` 在受限环境抛 OSError，字节已经还原却
+  返回 False；时间戳拨不回去只算元数据差异，不再误报
+- 结果字段不一致：`mpeg_frames` 判 intact 时不填 frames/start，同一策略
+  有的结果有字段有的没有
+
+按修复点复验 → 类似问题（八种后缀、极大 syncsafe、override 污染、
+终态产出自洽）→ 修复代码自检 → 复合挖掘 → 每策略喂十种畸形输入的
+全局扫描，走完之后才推。
+
+新增 `verify_regression.py` 15 项、`verify_regression2.py` 29 项、
+`verify_fuzz.py` 12 项。全套共 386 项。
+
 ## 0.5.0
 
 框架改造。之前只打算补 MP3/MP4 两种格式、失败就甩 Python 异常，等于把

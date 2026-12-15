@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib
 import sys
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 COMMANDS = {
     "repair": ("mods.repair", "批量修复，自动退回，原件不动"),

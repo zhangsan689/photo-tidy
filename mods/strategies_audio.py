@@ -54,8 +54,9 @@ def mpeg_frames(ctx):
     d = ctx.data()
     i = 0
     if d.startswith(b"ID3"):
+        # syncsafe：四个字节各只有低 7 位有效，& 7 会让第 3 字节丢高位
         i = 10 + (((d[6] & 0x7F) << 21) | ((d[7] & 0x7F) << 14) |
-                  ((d[8] & 7) << 7) | (d[9] & 0x7F))
+                  ((d[8] & 0x7F) << 7) | (d[9] & 0x7F))
     n = len(d)
     first = -1
     for k in range(i, min(n, i + 65536) - 4):
@@ -89,6 +90,8 @@ def mpeg_frames(ctx):
     o = outcome("intact", "mpeg-frames", "%d 个完整帧" % len(frames))
     if not frames:
         return outcome("failed", "mpeg-frames", "一个完整帧都没有")
+    o["frames"] = len(frames)
+    o["start"] = frames[0][0]
     body_start = frames[0][0]
     body_end = frames[-1][0] + frames[-1][1]
     # 最后一个完整帧之后的垃圾属于「尾部垃圾」，去掉就好，不算流错误；

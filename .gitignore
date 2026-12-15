@@ -13,3 +13,7 @@ tools/
 .tmp-toolbox/
 .tmp-pipeline/
 .tmp-dbg/
+.tmp-regression/
+.tmp-regression2/
+.tmp-fuzz/
+.tmp-dbg2/
