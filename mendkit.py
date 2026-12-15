@@ -11,9 +11,11 @@ from __future__ import annotations
 import importlib
 import sys
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 COMMANDS = {
+    "repair": ("mods.repair", "批量修复，自动退回，原件不动"),
+    "formats": ("mods.repair", "列出能识别的格式与容器"),
     "photos": ("mods.photos", "按拍摄时间整理照片"),
     "scan": ("mods.scan", "一个命令跑完十种扫描，默认只读"),
     "index": ("mods.index", "建离线索引并按多个条件查"),
@@ -64,7 +66,9 @@ def main(argv=None) -> int:
     except ImportError as exc:
         print("这个命令需要的模块没装好: " + str(exc), file=sys.stderr)
         return 3
-    return module.main(rest)
+    from mods.pipeline import safe_call
+    fn = module.main_formats if name == "formats" else module.main
+    return safe_call(fn, rest)
 
 
 if __name__ == "__main__":

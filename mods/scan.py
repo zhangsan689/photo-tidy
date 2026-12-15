@@ -102,7 +102,7 @@ def _dhash(path: Path, size: int = 9):
 
 
 def _distance(a: int, b: int) -> int:
-    return (a ^ b).bit_count()
+    return bin(a ^ b).count("1")  # bit_count 是 3.10 才有的
 
 
 def _files(root: Path, recursive: bool):
@@ -141,6 +141,8 @@ def run(root: Path, only, precision="head", threshold=6, top=25,
         except OSError:
             sizes[p] = -1
     groups = defaultdict(list)
+    for name in only:
+        groups[name]  # 没命中的检查器也要有空键，调用方不必到处 .get
 
     if "duplicate" in only:
         by_size = defaultdict(list)

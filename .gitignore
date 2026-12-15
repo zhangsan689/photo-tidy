@@ -7,3 +7,9 @@ dist/
 .pytest_cache/
 tools/
 *.tgz
+.mendkit-reports/
+.mendkit-failed/
+.mendkit-quarantine/
+.tmp-toolbox/
+.tmp-pipeline/
+.tmp-dbg/

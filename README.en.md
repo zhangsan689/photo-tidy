@@ -115,6 +115,44 @@ First match wins:
 
 With `--strict-date`, modification time isn't used for guessing.
 
+## Batch repair
+
+`repair` puts every format behind one fallback chain: it starts with the
+format-specific strategy, moves to the next one when that fails, and ends
+with magic-number carving as a last resort.
+
+```bash
+mendkit repair bad.mp3 cut.mp4 half.zip         # dry-run by default
+mendkit repair bad.mp3 --yes                    # actually write results
+mendkit repair files/* --yes --outdir fixed
+mendkit repair cut.mp4 --yes --reference healthy-from-same-camera.mp4
+mendkit repair files/* --on-failure quarantine --yes
+mendkit formats                                # list recognized formats
+```
+
+**46 formats** across 7 categories: images, audio, video, archives,
+documents and more. Container and codec are tracked separately; the
+extension is only a hint. Audio uses MPEG frame chains, WAV chunk chains,
+Ogg page isolation, FLAC metadata blocks and AAC ADTS; video uses moov
+detection and remuxing for MP4/MOV/3GP, MKV Cues, AVI chunk chains, TS
+packets and FLV tags; archives use multipart joining, ZIP per-entry
+recovery, directory rebuild and block-level gzip/bzip2/xz tolerance;
+images use JPEG segments and PNG chunk CRC.
+
+**The original is read-only throughout**; strategies can only write new
+files. Any exception is caught by the pipeline and turned into the next
+strategy, with every fallback recorded in `attempts`. If everything fails,
+you get a `.failed.json` report instead of a traceback, and the original
+is neither deleted nor modified. `--on-failure quarantine` also leaves a
+copy plus `restore.json`. Statuses are `intact`, `repaired`, `inferred`,
+`partial`, `skipped` and `failed`: rewriting a VBR header is only
+`inferred` (looks fine, sound quality unchanged), a missing index is only
+`partial`, and neither is passed off as `repaired`.
+
+Missing ffmpeg is not an error, just one fewer strategy. Without an
+explicit reference video, a healthy file with the same brand is looked up
+in the same directory; if there is none the chain keeps going.
+
 ## Other commands
 
 Installing also gives you `mendkit`, one entry point for a set of independent

@@ -113,6 +113,36 @@ ignore_dirs = [".git", "__pycache__", ".phototidy"]
 
 不想用修改时间猜的话加 `--strict-date`，判断不出的统一放进 `未识别日期/`。
 
+## 批量修复
+
+`repair` 一条回退链接住所有格式，认得出就从专用策略开始试，一条挂了自动
+换下一条，最后还有魔数雕刻兜底：
+
+```bash
+mendkit repair 坏歌.mp3 断掉的.mp4 半截.zip     # 默认只预演
+mendkit repair 坏歌.mp3 --yes                   # 真写结果文件
+mendkit repair 一堆文件/* --yes --outdir 修好的
+mendkit repair 断掉的.mp4 --yes --reference 同相机的健康视频.mp4
+mendkit repair 一堆文件/* --on-failure quarantine --yes
+mendkit formats                                # 看支持哪些格式
+```
+
+**认得出的格式有 46 种**，分图片、音频、视频、压缩包、文档等 7 类；容器和
+编码分开看，扩展名只作参考。音频走 MPEG 帧链、WAV 块链、Ogg 逐页隔离、
+FLAC 元数据块、AAC ADTS；视频走 MP4/MOV/3GP 的 moov 检测与重封装、
+MKV/WebM 的 Cues、AVI 块链、TS 逐包、FLV tag；压缩包走分卷拼合、ZIP
+逐条目、目录重建、gzip/bzip2/xz 块级容错；图片走 JPEG 段和 PNG chunk CRC。
+
+**原件全程只读**，策略只能写新文件。任何一层抛异常都被管线接住换成下一条，
+`attempts` 里逐条记着退回原因；全挂了也只是给一份 `.failed.json` 报告，
+不甩 traceback、不删原件、不改原件。`--on-failure quarantine` 会再留一份
+隔离副本和 `restore.json`。状态分 `intact`、`repaired`、`inferred`、
+`partial`、`skipped`、`failed`：重写了 VBR 头只算 `inferred`（看起来像好的，
+音质没变好），缺索引只算 `partial`，都不冒充 `repaired`。
+
+没有 ffmpeg 不会报错，只是少一条重封装策略；参考视频不给就自动在同目录
+找同 brand 的健康文件，找不到照样往下退。
+
 ## 其他命令
 
 装好之后会多一个 `mendkit`，一个命令管一组独立的小工具：

@@ -1,5 +1,37 @@
 # 更新记录
 
+## 0.5.0
+
+框架改造。之前只打算补 MP3/MP4 两种格式、失败就甩 Python 异常，等于把
+处理对象弄死。这轮加了一层统一管线，并把格式面铺开：
+
+- `pipeline.py`：策略注册、异常边界、自动回退、可逆落盘。`run()` 永不抛
+  异常，策略炸了记进 `attempts` 换下一条，全挂给 `.failed.json` 报告，
+  原件全程只读
+- `formats.py`：46 种格式的魔数表，容器、编码、类别分开看，扩展名只作参考
+- `repair`：批量入口，一个文件失败不影响下一个；`formats` 列出覆盖面
+- 五组策略模块共 25 条策略：音频、视频、压缩包、图片、通用兜底
+- 主导入套 `safe_call`，老命令异常也不甩 traceback
+
+修的问题：
+
+- `struct.pack_into` 写在不可变 `bytes` 上的 VBR 头纠错必然 TypeError，
+  改成 `bytearray` 并补了越界检查；专项验证确认 Xing 帧数真被重写、
+  只改 VBR 头标 `inferred` 不冒充 `repaired`
+- `_markers` 遇到 SOS 把剩余字节整段收掉，EOI 不单列，导致所有 JPEG 都被
+  误判"补上 EOI"；改成直接看文件尾
+- `iso_bmff` 没产出任何结果却返回 `partial`，被当成成功停链，后面的雕刻
+  策略永远轮不到；无产出改 `failed`，让回退链继续
+- 隔离副本用 `copy2` 搬权限时间戳，受限环境下报 Operation not permitted，
+  副本写成了收据却没落盘；改 `copyfile` + 单独 `copystat` 并吞异常
+- `scan.run` 没命中的检查器不返回空键，调用方直接下标会 KeyError；补齐
+- `_distance` 用了 3.10 才有的 `int.bit_count()`，3.9 会挂；改 `bin().count`
+- `zip_rebuild` 按错的签名调 `zipfix.rebuild`，漏传条目表
+- `formats.category_of` 只查一张表，大半格式被归到 other
+
+88 项框架验证 + 77 项工具箱 + 原有 28 单测 / 35 矩阵 / 23 边界 /
+24 HEIC / 45 旧模块 / 10 闭环，共 330 项。
+
 ## 0.4.0
 
 功能面补齐。对照成熟工具做得多的那一批，新增六个独立模块，主导入只改
