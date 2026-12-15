@@ -11,10 +11,16 @@ from __future__ import annotations
 import importlib
 import sys
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 COMMANDS = {
     "photos": ("mods.photos", "按拍摄时间整理照片"),
+    "scan": ("mods.scan", "一个命令跑完十种扫描，默认只读"),
+    "index": ("mods.index", "建离线索引并按多个条件查"),
+    "rename": ("mods.rename", "按拍摄时间批量重命名"),
+    "privacy": ("mods.privacy", "抹掉照片里的 EXIF/GPS"),
+    "restore": ("mods.restore", "撤销 scan 的清理"),
+    "salvage": ("mods.salvage", "坏包逐条目隔离恢复"),
     "zipfix": ("mods.zipfix", "修复目录信息损坏的 ZIP"),
     "lyrics": ("mods.lyrics", "修复格式损坏的歌词"),
     "tags": ("mods.tags", "重写 MP3 标签和封面的编码"),

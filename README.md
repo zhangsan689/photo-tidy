@@ -113,6 +113,34 @@ ignore_dirs = [".git", "__pycache__", ".phototidy"]
 
 不想用修改时间猜的话加 `--strict-date`，判断不出的统一放进 `未识别日期/`。
 
+## 其他命令
+
+装好之后会多一个 `mendkit`，一个命令管一组独立的小工具：
+
+```bash
+mendkit                       # 列出全部命令
+mendkit scan ~/照片            # 一次跑十种扫描，默认只读
+mendkit index ~/照片 --save 索引.json
+mendkit index . --load 索引.json --ext .jpg --since 2024-01-01
+mendkit rename ~/照片          # 按拍摄时间重命名，默认预演，--yes 才改
+mendkit privacy 待发.jpg --gps-only
+mendkit salvage 坏包.zip -o 救回来的
+mendkit restore .mendkit-quarantine/<时间>/restore.json
+```
+
+其余命令：`photos`（整理时间）、`zipfix`（ZIP 目录修复）、`lyrics`（歌词格式修复）、
+`tags`（MP3 标签与封面编码重写）、`media`（音视频真转码）。
+
+每个命令单独一个 py 放在 `mods/`，加新功能不用改旧模块，只在 `mendkit.py`
+的注册表里加一行。全部只用标准库；`scan` 的相似图判定和 `privacy` 之外
+的图片格式识别在装了 Pillow 时更准，没装会明说哪部分没算，不会编结果。
+
+扫描类默认只读。`scan --clean` 才动文件，而且只移到隔离区并留
+`restore.json`，`restore` 能原样放回；`privacy` 默认写 `.clean` 新文件，
+不覆盖原图；`rename` 默认只打印。`salvage` 把每个条目单独解，坏的那条
+跳过、剩下的照常拿出来，状态写进 `salvage-report.json`，压缩数据本身
+被覆盖的条目救不回来就标 `no-data`，不编内容。
+
 ## 常见问题
 
 **Q：装了还是读不出 EXIF？**

@@ -115,6 +115,40 @@ First match wins:
 
 With `--strict-date`, modification time isn't used for guessing.
 
+## Other commands
+
+Installing also gives you `mendkit`, one entry point for a set of independent
+small tools:
+
+```bash
+mendkit                       # list all commands
+mendkit scan ~/photos         # ten checkers in one pass, read-only by default
+mendkit index ~/photos --save index.json
+mendkit index . --load index.json --ext .jpg --since 2024-01-01
+mendkit rename ~/photos       # rename by capture time, dry-run unless --yes
+mendkit privacy photo.jpg --gps-only
+mendkit salvage broken.zip -o recovered
+mendkit restore .mendkit-quarantine/<stamp>/restore.json
+```
+
+The rest: `photos` (organize by date), `zipfix` (ZIP directory repair),
+`lyrics` (lyrics format repair), `tags` (rewrite MP3 tag/cover encoding),
+`media` (real audio/video transcoding).
+
+Each command is one py file under `mods/`. Adding a feature means a new file
+plus one line in the `mendkit.py` registry; old modules stay untouched.
+Standard library only. Similar-image detection and some format detection do
+better with Pillow installed; without it the report says which part was
+skipped instead of inventing results.
+
+The checkers are read-only by default. `scan --clean` moves files to a
+quarantine and leaves a `restore.json`, and `restore` puts them back.
+`privacy` writes a new `.clean` file instead of overwriting the original.
+`rename` prints a plan until `--yes`. `salvage` decodes each entry on its
+own, skips the bad one and reports a status per entry in
+`salvage-report.json`; entries whose compressed data is gone are marked
+`no-data` rather than filled in.
+
 ## FAQ
 
 **Q: Pillow is installed but EXIF still isn't read?**
