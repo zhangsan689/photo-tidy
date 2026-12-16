@@ -156,14 +156,39 @@ mendkit rename ~/照片          # 按拍摄时间重命名，默认预演，--y
 mendkit privacy 待发.jpg --gps-only
 mendkit salvage 坏包.zip -o 救回来的
 mendkit restore .mendkit-quarantine/<时间>/restore.json
+mendkit semantic ~/照片 --query '暖色调 暗光'   # 按内容标签查
+mendkit semantic ~/照片 --like 那张图.jpg        # 以图搜图
+mendkit faces ~/照片 --group                    # 人脸检测与人物组簇
+mendkit transcribe 录音.mp3                     # 本机语音转文字
 ```
 
 其余命令：`photos`（整理时间）、`zipfix`（ZIP 目录修复）、`lyrics`（歌词格式修复）、
 `tags`（MP3 标签与封面编码重写）、`media`（音视频真转码）。
 
+### 语义识别、人脸、语音转写
+
+这三个是本机识别类功能，口径写死在结果里，不混着说：
+
+- `semantic` 默认用 Pillow 算可见特征，给出「暖色调 / 暗光 / 白底文档 /
+  绿植风景」等可解释标签，再按标签查或以图搜图。结果里 `basis` 写
+  `heuristic`，**这不是模型理解了语义**。想要向量检索得显式
+  `--backend onnx --model 本地.onnx`，且不联网拉模型；没有文本塔就不假装
+  支持自然语言向量检索。
+- `faces` 用 opencv-python 自带的 Haar 级联检测，再按直方图粗聚成「人物
+  组簇」，状态一律 `inferred`。无标注时只给组号，**不认人、不输出姓名**，
+  也不拿检测框冒充特征向量。`--export-crops` 显式给目录才写裁剪图。
+- `transcribe` 用 ffmpeg 抽 16k 单声道，再交给本机
+  whisper / whisper-cpp / vosk 转写。没有 ffmpeg 或没装后端就每条标
+  `skipped` 并写清原因，**不调云 API、不把音频发出去、不编一段假文字**。
+
+三者全程只读原图，坏文件单条跳过不中断整批。`--save`/`--json` 只额外写
+清单；`--load` 读已有清单不重新扫盘。装 `pip install '.[recognize]'` 会
+带上 Pillow、opencv-python、onnxruntime，**不装也能跑其它命令**，缺的部分
+会明说没算。
+
 每个命令单独一个 py 放在 `mods/`，加新功能不用改旧模块，只在 `mendkit.py`
-的注册表里加一行。全部只用标准库；`scan` 的相似图判定和 `privacy` 之外
-的图片格式识别在装了 Pillow 时更准，没装会明说哪部分没算，不会编结果。
+的注册表里加一行。核心命令只用标准库；识别类把第三方依赖做成可选，顶层
+无硬导入，没装会明说哪部分没算，不会编结果。
 
 扫描类默认只读。`scan --clean` 才动文件，而且只移到隔离区并留
 `restore.json`，`restore` 能原样放回；`privacy` 默认写 `.clean` 新文件，
@@ -198,7 +223,7 @@ python3 mendkit photos ... # 就是上面的照片整理
 | `tags` | 看 MP3 标签里歌词和封面的实际编码，把标志和文本一起重写成 UTF-8 |
 | `media` | 音视频真转码，不是改后缀；WAV 路径内置，其它格式要本机 ffmpeg |
 
-这些命令只依赖 Python 标准库。加新功能时在 `mods/` 下单独建一个 py，
+修补类命令只依赖 Python 标准库，识别类用可选依赖且缺了会明说。加新功能时在 `mods/` 下单独建一个 py，
 再往 `mendkit.py` 的注册表里加一行就行，不用往旧模块里塞。
 `media` 用到 ffmpeg 时会先探测，没有就明说做不了，不会悄悄改个扩展名交差。
 

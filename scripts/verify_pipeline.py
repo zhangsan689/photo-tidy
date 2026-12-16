@@ -385,12 +385,16 @@ ck("F10 整批 JSON 可解析", o.returncode in (0, 1) and
 ck("F11 JSON 里没有文件正文", "body" not in (TMP / "batch.json").read_text("utf-8"))
 
 print("=== G. 全局回归 ===")
-ck("G1 命令数 13", len(mendkit.COMMANDS) == 13, len(mendkit.COMMANDS))
+ck("G1 命令数与注册表自洽",
+   len(mendkit.COMMANDS) >= 13 and
+   all((ROOT / "mods" / (mendkit.COMMANDS[n][0].split(".")[-1] + ".py")).exists()
+       for n in mendkit.COMMANDS), len(mendkit.COMMANDS))
 for name in mendkit.COMMANDS:
     o = cmd(name, "--help")
     ck("G2 " + name + " --help", o.returncode == 0 and "usage:" in o.stdout.lower())
 o = cmd("--version")
-ck("G3 版本号", o.returncode == 0 and "0.5.0" in o.stdout, o.stdout.strip())
+ck("G3 版本号", o.returncode == 0 and mendkit.__version__ in o.stdout,
+   o.stdout.strip())
 ck("G4 全部策略模块独立文件",
    all((ROOT / "mods" / (k + ".py")).exists() for k in
        ("pipeline", "formats", "repair", "strategies_audio",

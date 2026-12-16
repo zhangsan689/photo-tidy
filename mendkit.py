@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib
 import sys
 
-__version__ = "0.5.1"
+__version__ = "0.6.0"
 
 COMMANDS = {
     "repair": ("mods.repair", "批量修复，自动退回，原件不动"),
@@ -27,6 +27,9 @@ COMMANDS = {
     "lyrics": ("mods.lyrics", "修复格式损坏的歌词"),
     "tags": ("mods.tags", "重写 MP3 标签和封面的编码"),
     "media": ("mods.media", "音视频真实转码"),
+    "semantic": ("mods.semantic", "本机语义标签与检索，不联网不拉模型"),
+    "faces": ("mods.faces", "人脸检测与人物组簇，不认人不编姓名"),
+    "transcribe": ("mods.transcribe", "本机语音转文字，缺后端明说"),
 }
 
 

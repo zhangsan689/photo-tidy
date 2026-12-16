@@ -174,9 +174,25 @@ ck("B2 每个命令单独一个 py",
 ck("B3 旧模块没被塞入新功能",
    "zipfix" not in (ROOT / "mods" / "photos.py").read_text("utf-8") and
    "lyrics" not in (ROOT / "mods" / "zipfix.py").read_text("utf-8"))
-ck("B4 mods 目录下无第三方 import",
-   not any(w in "\n".join(p.read_text("utf-8") for p in (ROOT / "mods").glob("*.py"))
-           for w in ("import PIL", "import mutagen", "import numpy", "import pydub", "import ffmpeg")))
+# 顶层不许出现第三方硬依赖；可选后端允许在函数内 try 里导入，缺了要明说不算。
+# 用 AST 只看模块顶层，避免把「装了 Pillow 更准、没装明说」这类可选导入误判成硬依赖。
+import ast
+THIRD = ("PIL", "mutagen", "numpy", "pydub", "ffmpeg", "cv2", "onnxruntime")
+hard = []
+for p in (ROOT / "mods").glob("*.py"):
+    tree = ast.parse(p.read_text("utf-8"))
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for x in node.names:
+                if x.name.split(".")[0] in THIRD:
+                    hard.append((p.name, x.name))
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] in THIRD:
+                hard.append((p.name, node.module))
+ck("B4 mods 顶层无第三方硬 import", not hard, hard)
+ck("B4 可选后端缺依赖时都明说没算",
+   all("没装" in (ROOT / "mods" / (n + ".py")).read_text("utf-8")
+       for n in ("semantic", "faces", "transcribe")))
 
 # 修好的 zip 里装坏歌词 → 交集
 with zipfile.ZipFile(B / "混合.zip", "w") as z:

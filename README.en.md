@@ -167,6 +167,10 @@ mendkit rename ~/photos       # rename by capture time, dry-run unless --yes
 mendkit privacy photo.jpg --gps-only
 mendkit salvage broken.zip -o recovered
 mendkit restore .mendkit-quarantine/<stamp>/restore.json
+mendkit semantic ~/photos --query 'warm dark'   # search by content labels
+mendkit semantic ~/photos --like that.jpg       # similarity search
+mendkit faces ~/photos --group                  # face boxes and person clusters
+mendkit transcribe recording.mp3               # local speech to text
 ```
 
 The rest: `photos` (organize by date), `zipfix` (ZIP directory repair),
@@ -175,9 +179,31 @@ The rest: `photos` (organize by date), `zipfix` (ZIP directory repair),
 
 Each command is one py file under `mods/`. Adding a feature means a new file
 plus one line in the `mendkit.py` registry; old modules stay untouched.
-Standard library only. Similar-image detection and some format detection do
-better with Pillow installed; without it the report says which part was
-skipped instead of inventing results.
+Core commands are standard library only. The three recognition commands keep
+their third-party backends optional, with no hard import at module top level;
+without them the report says which part was skipped instead of inventing
+results. `pip install '.[recognize]'` brings Pillow, opencv-python and
+onnxruntime.
+
+### Semantic search, faces, speech
+
+- `semantic` derives explainable content labels (warm tone, low light, white
+  document, greenery) from locally computed image features and supports label
+  queries and similarity search. `basis` is `heuristic`, **not model-level
+  semantic understanding**. Vector search needs an explicit local `.onnx`
+  image tower via `--backend onnx --model`; nothing is downloaded, and without
+  a text tower natural-language vector search is not claimed.
+- `faces` uses the Haar cascade shipped with opencv-python, then groups crops
+  into person clusters. Unlabelled clusters get numbers only, status
+  `inferred`: **no names, no identity claims**. `--export-crops` writes crops
+  only when a directory is given explicitly.
+- `transcribe` extracts 16k mono audio with ffmpeg and hands it to a local
+  whisper / whisper-cpp / vosk backend. With no ffmpeg or no backend, each
+  item is `skipped` with a reason: **no cloud API, no upload, no invented
+  transcript**.
+
+All three are read-only on originals. A bad file is skipped, never the whole
+batch. `--save`/`--json` writes a separate report, `--load` reads one back.
 
 The checkers are read-only by default. `scan --clean` moves files to a
 quarantine and leaves a `restore.json`, and `restore` puts them back.
@@ -214,7 +240,7 @@ python3 mendkit photos ... # the photo sorter above
 | `tags` | Detect the real encoding of MP3 lyrics and cover descriptions, then rewrite both the flag and the text |
 | `media` | Real transcoding, not renaming; the WAV path is built in, others need a local ffmpeg |
 
-These commands use only the standard library. To add a feature, drop one new py
+The repair commands use only the standard library; recognition commands use optional backends and say so when missing. To add a feature, drop one new py
 under `mods/` and add a line to the registry in `mendkit.py`; existing modules
 stay untouched. `media` checks for ffmpeg first and says so when it's missing,
 rather than quietly changing the extension.

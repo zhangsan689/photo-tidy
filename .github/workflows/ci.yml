@@ -41,6 +41,8 @@ jobs:
           mendkit --help
       - name: 修补模块的边界验证
         run: python3 scripts/verify_edge.py
+      - name: 识别类命令的边界验证
+        run: python3 scripts/verify_recognize.py
 
   release:
     needs: test
